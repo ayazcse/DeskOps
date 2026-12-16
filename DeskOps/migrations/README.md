@@ -1,0 +1,1 @@
+Flask-Migrate is configured. To bootstrap migration scripts in a new checkout: `flask --app run.py db init`, `flask --app run.py db migrate -m "initial schema"`, then `flask --app run.py db upgrade`. The demo creates its tables on startup for easy local execution; use migrations as the source of truth in a maintained deployment.

@@ -1,0 +1,22 @@
+Total Tickets = COUNTROWS(Tickets)
+
+Open Tickets =
+CALCULATE([Total Tickets], NOT (Tickets[status] IN {"Resolved", "Closed"}))
+
+Resolved Tickets =
+CALCULATE([Total Tickets], Tickets[status] IN {"Resolved", "Closed"})
+
+SLA Breached Tickets =
+CALCULATE([Total Tickets], Tickets[sla_breached] = TRUE())
+
+SLA Breached Resolved Tickets =
+CALCULATE([Total Tickets], Tickets[sla_breached] = TRUE(), Tickets[status] IN {"Resolved", "Closed"})
+
+SLA Compliance % =
+DIVIDE([Resolved Tickets] - [SLA Breached Resolved Tickets], [Resolved Tickets], 0)
+
+Unassigned Tickets =
+CALCULATE([Total Tickets], Tickets[assignee] = "Unassigned")
+
+Synthetic Tickets =
+CALCULATE([Total Tickets], Tickets[is_synthetic] = TRUE())

@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: deskops
+      POSTGRES_USER: deskops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deskops_local_only}
+    volumes:
+      - deskops_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deskops -d deskops"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://deskops:${POSTGRES_PASSWORD:-deskops_local_only}@db:5432/deskops
+      SECRET_KEY: ${SECRET_KEY:-replace-this-development-secret}
+      DEMO_MODE: "true"
+      TIMEZONE: Asia/Kolkata
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  deskops_pgdata:
