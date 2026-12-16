@@ -1,0 +1,29 @@
+name: Expand DeskOps source into browsable files
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "DeskOps_Project.tar.xz"
+      - ".github/workflows/expand-source.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Extract project directory
+        run: tar -xJf DeskOps_Project.tar.xz
+      - name: Commit project source directory
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add DeskOps/
+          if ! git diff --cached --quiet; then
+            git commit -m "Add browsable DeskOps application source"
+            git push
+          fi
