@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: deskops-service-desk
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: unzip -o DeskOps_Project.zip && pip install -r DeskOps/requirements.txt
+    startCommand: gunicorn --chdir DeskOps run:app --bind 0.0.0.0:$PORT --workers 1 --timeout 120
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"
+      - key: TIMEZONE
+        value: Asia/Kolkata
