@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     region: singapore
-    buildCommand: unzip -o DeskOps_Project.zip && pip install -r DeskOps/requirements.txt
+    buildCommand: tar -xJf DeskOps_Project.tar.xz && pip install -r DeskOps/requirements.txt
     startCommand: gunicorn --chdir DeskOps run:app --bind 0.0.0.0:$PORT --workers 1 --timeout 120
     healthCheckPath: /healthz
     envVars:
