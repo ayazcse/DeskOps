@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Extract project directory
         run: tar -xJf DeskOps_Project.tar.xz
       - name: Commit project source directory
@@ -25,5 +27,6 @@ jobs:
           git add DeskOps/
           if ! git diff --cached --quiet; then
             git commit -m "Add browsable DeskOps application source"
-            git push
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
