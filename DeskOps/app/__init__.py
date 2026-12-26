@@ -8,10 +8,11 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_object(Config)
-    if app.config.get('APP_ENV') == 'production' and not app.config.get('SECRET_KEY'):
-        raise RuntimeError('SECRET_KEY must be configured in production.')
+    if test_config:
+        app.config.update(test_config)
+    if app.config.get("APP_ENV") == "production" and not app.config.get("SECRET_KEY"):
+        raise RuntimeError("SECRET_KEY must be configured in production.")
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
-    if test_config: app.config.update(test_config)
     os.makedirs(app.instance_path, exist_ok=True)
     db.init_app(app); login_manager.init_app(app); csrf.init_app(app); migrate.init_app(app, db)
     login_manager.login_view = "auth.login"
