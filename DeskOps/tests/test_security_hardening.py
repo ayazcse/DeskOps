@@ -68,3 +68,17 @@ def test_oversized_comment_is_not_saved(client, app):
     with app.app_context():
         ticket = db.session.get(Ticket, ticket_id)
         assert len(ticket.comments) == 0
+
+
+def test_viewer_cannot_add_comments(client, app):
+    with app.app_context():
+        ticket_id = Ticket.query.first().id
+    login(client, "viewer@deskops.local", "Viewer@123")
+    response = client.post(
+        f"/tickets/{ticket_id}/comment",
+        data={"body": "This should be blocked for read-only viewers."},
+    )
+    assert response.status_code == 403
+    with app.app_context():
+        ticket = db.session.get(Ticket, ticket_id)
+        assert len(ticket.comments) == 0
