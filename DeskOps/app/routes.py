@@ -163,6 +163,10 @@ def create():
             if len(title) > 180 or len(description) > 10000 or len(requester) > 100:
                 flash("Please keep the title, description and requester name within the allowed length.", "danger")
                 return redirect(url_for("tickets.create"))
+            if department_id is not None and not db.session.get(Department, department_id):
+                abort(400)
+            if category_id is not None and not db.session.get(Category, category_id):
+                abort(400)
             if assignee_id is not None:
                 assignee = User.query.filter_by(id=assignee_id, role="agent", active=True).first()
                 if not assignee or (current_user.role == "agent" and assignee.id != current_user.id):
@@ -222,12 +226,13 @@ def update(ticket_id):
     if request.form.get("first_response") == "yes" and not ticket.first_response_at:
         ticket.first_response_at = datetime.utcnow(); record_change(ticket, "first_response", "", "First response recorded")
     notes = request.form.get("resolution_notes", "").strip()
+    if len(notes) > 5000: abort(400)
     if notes: ticket.resolution_notes = notes
     ticket.updated_at = datetime.utcnow(); db.session.commit(); flash("Ticket updated.", "success")
     return redirect(url_for("tickets.detail", ticket_id=ticket.id))
 
 @ticket_bp.post("/<int:ticket_id>/comment")
-@login_required
+@roles_required("admin", "agent")
 def comment(ticket_id):
     ticket = get_ticket_or_404(ticket_id); body = request.form.get("body", "").strip()
     if not body: flash("Comment cannot be empty.", "danger")
