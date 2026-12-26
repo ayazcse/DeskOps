@@ -7,6 +7,9 @@ from app.seed import seed_demo_data
 def app():
     app = create_app({
         "TESTING": True,
+        "APP_ENV": "testing",
+        "TRUSTED_HOSTS": None,
+        "SESSION_COOKIE_SECURE": False,
         "WTF_CSRF_ENABLED": False,
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
         "DEMO_MODE": False,
