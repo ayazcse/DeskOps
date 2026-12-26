@@ -2,11 +2,15 @@ from flask import Flask, redirect, url_for
 import os
 from config import Config
 from .extensions import db, login_manager, csrf, migrate
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_object(Config)
+    if app.config.get('APP_ENV') == 'production' and not app.config.get('SECRET_KEY'):
+        raise RuntimeError('SECRET_KEY must be configured in production.')
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     if test_config: app.config.update(test_config)
     os.makedirs(app.instance_path, exist_ok=True)
     db.init_app(app); login_manager.init_app(app); csrf.init_app(app); migrate.init_app(app, db)
@@ -17,6 +21,15 @@ def create_app(test_config=None):
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(ticket_bp, url_prefix="/tickets")
     app.register_blueprint(report_bp, url_prefix="/reports")
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if app.config.get("APP_ENV") == "production":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
     @app.get("/healthz")
     def healthz(): return {"status": "ok", "service": "DeskOps"}, 200
     @app.cli.command("seed-demo")
