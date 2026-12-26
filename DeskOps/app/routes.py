@@ -3,6 +3,7 @@ from functools import wraps
 from io import BytesIO
 import pandas as pd
 from uuid import uuid4
+from urllib.parse import urlsplit
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, send_file, jsonify, current_app
 from flask_login import login_user, logout_user, login_required, current_user
 from sqlalchemy import func, case, or_
@@ -117,7 +118,12 @@ def login():
         email = request.form.get("email", "").strip().lower(); password = request.form.get("password", "")
         user = User.query.filter_by(email=email, active=True).first()
         if user and user.check_password(password):
-            login_user(user, remember=False); return redirect(request.args.get("next") or url_for("main.dashboard"))
+            login_user(user, remember=False)
+            next_url = request.args.get("next", "")
+            parsed = urlsplit(next_url)
+            if parsed.scheme or parsed.netloc or not parsed.path.startswith("/") or parsed.path.startswith("//") or "\\\\" in next_url:
+                next_url = ""
+            return redirect(next_url or url_for("main.dashboard"))
         flash("Email or password is incorrect.", "danger")
     return render_template("login.html")
 
@@ -148,11 +154,22 @@ def create():
         if not title or not description or not requester or priority not in PRIORITIES or status not in STATUSES:
             flash("Please complete all required fields.", "danger")
         else:
-            assignee_id = request.form.get("assignee_id") or None
-            ticket = Ticket(ticket_key=f"DOP-{uuid4().hex[:8].upper()}", title=title, description=description, requester_name=requester, requester_email=request.form.get("requester_email", "").strip(),
-                department_id=int(request.form.get("department_id")) if request.form.get("department_id") else None,
-                category_id=int(request.form.get("category_id")) if request.form.get("category_id") else None, priority=priority, status=status,
-                assignee_id=int(assignee_id) if assignee_id else None, is_synthetic=False)
+            try:
+                department_id = int(request.form["department_id"]) if request.form.get("department_id") else None
+                category_id = int(request.form["category_id"]) if request.form.get("category_id") else None
+                assignee_id = int(request.form["assignee_id"]) if request.form.get("assignee_id") else None
+            except (TypeError, ValueError):
+                abort(400)
+            if len(title) > 180 or len(description) > 10000 or len(requester) > 100:
+                flash("Please keep the title, description and requester name within the allowed length.", "danger")
+                return redirect(url_for("tickets.create"))
+            if assignee_id is not None:
+                assignee = User.query.filter_by(id=assignee_id, role="agent", active=True).first()
+                if not assignee or (current_user.role == "agent" and assignee.id != current_user.id):
+                    abort(400)
+            ticket = Ticket(ticket_key=f"DOP-{uuid4().hex[:8].upper()}", title=title, description=description, requester_name=requester, requester_email=request.form.get("requester_email", "").strip()[:160],
+                department_id=department_id, category_id=category_id, priority=priority, status=status,
+                assignee_id=assignee_id, is_synthetic=False)
             db.session.add(ticket); db.session.flush()
             record_change(ticket, "created", "", "Ticket created")
             if ticket.status in PAUSED_STATUSES: ticket.sla_paused_at = datetime.utcnow()
@@ -187,8 +204,21 @@ def update(ticket_id):
         if new_status in ("Resolved", "Closed") and not ticket.resolved_at: ticket.resolved_at = datetime.utcnow()
         if new_status not in ("Resolved", "Closed"): ticket.resolved_at = None
     if new_priority != ticket.priority: record_change(ticket, "priority", ticket.priority, new_priority); ticket.priority = new_priority
-    assignee_id = int(new_assignee) if new_assignee else None
-    if assignee_id != ticket.assignee_id: record_change(ticket, "assignee", ticket.assignee.name if ticket.assignee else "Unassigned", User.query.get(assignee_id).name if assignee_id and User.query.get(assignee_id) else "Unassigned"); ticket.assignee_id = assignee_id
+    try:
+        assignee_id = int(new_assignee) if new_assignee else None
+    except (TypeError, ValueError):
+        abort(400)
+    if assignee_id is not None:
+        assignee = User.query.filter_by(id=assignee_id, role="agent", active=True).first()
+        if not assignee:
+            abort(400)
+        if current_user.role == "agent" and assignee.id != current_user.id:
+            abort(403)
+    if assignee_id != ticket.assignee_id:
+        old_assignee = ticket.assignee.name if ticket.assignee else "Unassigned"
+        new_assignee_name = assignee.name if assignee_id is not None else "Unassigned"
+        record_change(ticket, "assignee", old_assignee, new_assignee_name)
+        ticket.assignee_id = assignee_id
     if request.form.get("first_response") == "yes" and not ticket.first_response_at:
         ticket.first_response_at = datetime.utcnow(); record_change(ticket, "first_response", "", "First response recorded")
     notes = request.form.get("resolution_notes", "").strip()
@@ -201,13 +231,16 @@ def update(ticket_id):
 def comment(ticket_id):
     ticket = get_ticket_or_404(ticket_id); body = request.form.get("body", "").strip()
     if not body: flash("Comment cannot be empty.", "danger")
+    elif len(body) > 5000: flash("Comments must be 5,000 characters or fewer.", "danger")
     else: db.session.add(TicketComment(ticket=ticket, user_id=current_user.id, body=body)); db.session.commit(); flash("Comment added.", "success")
     return redirect(url_for("tickets.detail", ticket_id=ticket.id))
 
 @ticket_bp.post("/<int:ticket_id>/delete")
 @roles_required("admin")
 def delete(ticket_id):
-    ticket = Ticket.query.get_or_404(ticket_id); db.session.delete(ticket); db.session.commit(); flash("Ticket deleted.", "info"); return redirect(url_for("tickets.index"))
+    ticket = Ticket.query.get_or_404(ticket_id)
+    SLAEvent.query.filter_by(ticket_id=ticket.id).delete(synchronize_session=False)
+    db.session.delete(ticket); db.session.commit(); flash("Ticket deleted.", "info"); return redirect(url_for("tickets.index"))
 
 @report_bp.get("/")
 @roles_required("admin", "viewer")
